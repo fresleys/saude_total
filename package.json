@@ -1,0 +1,9 @@
+{
+  "name": "saude-total",
+  "version": "1.0.0",
+  "private": true,
+  "description": "App pessoal de acompanhamento de saúde — refeições, treinos, medidas e metas.",
+  "scripts": {
+    "dev": "vercel dev"
+  }
+}
