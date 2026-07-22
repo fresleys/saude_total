@@ -178,7 +178,15 @@ async function callClaudeJSON({system, userContent}){
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({ system, userContent })
   });
-  const data = await response.json();
+  let data;
+  try{
+    data = await response.json();
+  }catch(e){
+    if(!response.ok){
+      throw new Error(`Servidor respondeu ${response.status}. A função /api/estimate pode não estar publicada — confira em Vercel se a pasta "api" foi enviada e se o deploy foi concluído.`);
+    }
+    throw new Error('Resposta inesperada do servidor (não veio em JSON).');
+  }
   if(!response.ok || data.error){
     throw new Error(data.error || ('Falha na chamada à API ('+response.status+')'));
   }
@@ -342,6 +350,7 @@ const NAV_ITEMS = [
 function renderShell(){
   const root = document.getElementById('root');
   root.innerHTML = `
+    <button class="menu-toggle" id="menuToggle" aria-label="Abrir menu">☰</button>
     <div class="app-shell">
       <aside class="sidebar" id="sidebar">
         <div class="brand">
@@ -357,12 +366,26 @@ function renderShell(){
           <button class="export-btn" id="btnExport">⭳ Exportar dados (backup)</button>
         </div>
       </aside>
+      <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
       <main class="main" id="mainArea"></main>
     </div>
     <div class="toast" id="toast"></div>
   `;
   renderNav();
   document.getElementById('btnExport').addEventListener('click', exportData);
+  document.getElementById('menuToggle').addEventListener('click', toggleSidebar);
+  document.getElementById('sidebarBackdrop').addEventListener('click', closeSidebar);
+}
+
+function toggleSidebar(){
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarBackdrop').classList.toggle('show');
+}
+function closeSidebar(){
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if(sb) sb.classList.remove('open');
+  if(bd) bd.classList.remove('show');
 }
 
 function renderNav(){
@@ -377,6 +400,7 @@ function renderNav(){
       STATE.tab = btn.dataset.tab;
       renderNav();
       renderMain();
+      closeSidebar();
     });
   });
 }
@@ -672,8 +696,7 @@ async function runEstimate({type, desc, ctx}){
     STATE.pendingEstimate = result;
     renderEstimateResult(area);
   }catch(err){
-    area.innerHTML = `<div class="warn-box red">Não consegui estimar agora (${escapeHtml(err.message||'erro')}). Você pode preencher os valores manualmente abaixo.</div>`;
-    STATE.pendingEstimate = { meal_name:'Refeição', items:[], kcal:0, protein_g:0, carb_g:0, fat_g:0, notes:'', _source:type==='desc'?'desc':'photo', _rawInput:desc };
+    STATE.pendingEstimate = { meal_name:'Refeição', items:[], kcal:0, protein_g:0, carb_g:0, fat_g:0, notes:'', _source:type==='desc'?'desc':'photo', _rawInput:desc, _error: err.message||'erro desconhecido' };
     if(type==='photo'){ STATE.pendingEstimate._preview = STATE.pendingImage.preview; }
     renderEstimateResult(area, true);
   }
@@ -685,7 +708,8 @@ function renderEstimateResult(area, manual){
   const itemsHtml = (r.items||[]).map(it=> `${escapeHtml(it.name)} (${escapeHtml(it.qty||'')})`).join(' · ');
   area.innerHTML = `
     <div class="ai-result">
-      ${!manual ? `<div class="badge badge-teal" style="margin-bottom:8px;">Confiança: ${escapeHtml(r.confidence||'—')}</div>` : ''}
+      ${r._error ? `<div class="warn-box red" style="margin-bottom:12px;">Não consegui estimar automaticamente (${escapeHtml(r._error)}). Preencha os valores manualmente abaixo.</div>` : ''}
+      ${(!manual && !r._error) ? `<div class="badge badge-teal" style="margin-bottom:8px;">Confiança: ${escapeHtml(r.confidence||'—')}</div>` : ''}
       <div class="field"><label>Nome da refeição</label><input id="rName" value="${escapeHtml(r.meal_name||'Refeição')}"></div>
       <div class="items">${itemsHtml || 'Ajuste os itens manualmente se necessário.'}</div>
       <div class="macro-edit">
